@@ -3,11 +3,14 @@ import numpy as np
 
 
 def can_pair(base1, base2):
+    # Allow only canonical Watson-Crick base pairs
     valid_pairs = {"AU", "UA", "GC", "CG"}
     return base1 + base2 in valid_pairs
 
 
 def get_score(dp, start, end):
+    # Empty subsequences and single nucleotides
+    # cannot contain base pairs
     if start >= end:
         return 0
 
@@ -16,59 +19,85 @@ def get_score(dp, start, end):
 
 def build_matrix(sequence):
     n = len(sequence)
+
+    # dp[i, j] stores the maximum number of
+    # non-crossing base pairs between indices i and j
     dp = np.zeros((n, n), dtype=int)
 
     # Fill the matrix from shorter to longer subsequences
     for size in range(2, n + 1):
-        for start in range(n - size + 1):
-            end = start + size - 1
+        for i in range(n - size + 1):
+            j = i + size - 1
+            best_score = 0
 
-            # Leave the last nucleotide unpaired
-            best_score = get_score(dp, start, end - 1)
+            # Case 1: Pair the first and last nucleotides,
+            # if they can form a valid base pair
+            # S(i+1, j-1) + 1
+            if can_pair(sequence[i], sequence[j]):
+                best_score = get_score(dp, i + 1, j - 1) + 1
 
-            # Check all possible partners for the last nucleotide
-            for pos in range(start, end):
-                if can_pair(sequence[pos], sequence[end]):
+            # Case 2: Split the subsequence into two parts
+            # S(i, k) + S(k+1, j)
+            # Check all possible values of k
+            for k in range(i, j):
+                left = get_score(dp, i, k)
+                right = get_score(dp, k + 1, j)
 
-                    left = get_score(dp, start, pos - 1)
-                    inside = get_score(dp, pos + 1, end - 1)
+                score = left + right
+                best_score = max(best_score, score)
 
-                    score = left + inside + 1
-                    best_score = max(best_score, score)
-
-            dp[start, end] = best_score
+            # Store the maximum score among all possibilities
+            dp[i, j] = best_score
 
     return dp
 
 
-def traceback(sequence, dp, start, end):
-    if start >= end:
+def traceback(sequence, dp, i, j):
+    # Base case: Empty subsequence or a single nucleotide
+    if i >= j:
         return []
 
-    # Check whether the last nucleotide is unpaired
-    if dp[start, end] == get_score(dp, start, end - 1):
-        return traceback(sequence, dp, start, end - 1)
+    # If the optimal score is zero, there are no pairs
+    if dp[i, j] == 0:
+        return []
 
-    # Find a pairing that produces the optimal score
-    for pos in range(start, end):
-        if can_pair(sequence[pos], sequence[end]):
+    # Case 1: Check whether pairing the endpoints
+    # produces the optimal score stored in the matrix
+    if can_pair(sequence[i], sequence[j]):
+        if dp[i, j] == get_score(dp, i + 1, j - 1) + 1:
 
-            left = get_score(dp, start, pos - 1)
-            inside = get_score(dp, pos + 1, end - 1)
+            # Record the pair using 1-based positions
+            # and continue tracing the inner subsequence
+            return (
+                [(i + 1, j + 1)]
+                + traceback(sequence, dp, i + 1, j - 1)
+            )
 
-            if dp[start, end] == left + inside + 1:
-                return (
-                    [(pos + 1, end + 1)]
-                    + traceback(sequence, dp, start, pos - 1)
-                    + traceback(sequence, dp, pos + 1, end - 1)
-                )
+    # Case 2: Find a split that produces the optimal score
+    for k in range(i, j):
+        left = get_score(dp, i, k)
+        right = get_score(dp, k + 1, j)
+
+        if dp[i, j] == left + right:
+
+            # Reconstruct the pairs in both subsequences
+            return (
+                traceback(sequence, dp, i, k)
+                + traceback(sequence, dp, k + 1, j)
+            )
+
+    # This should never happen if the matrix is correct
+    raise RuntimeError(
+        "Traceback could not reconstruct the optimal score"
+    )
 
 
 def dot_bracket(sequence, pairs):
-    # Initialize all nucleotides as unpaired
+    # Initially mark all nucleotides as unpaired
     structure = ["."] * len(sequence)
 
-    # Mark paired nucleotides
+    # Mark paired nucleotides using opening
+    # and closing parentheses
     for i, j in pairs:
         structure[i - 1] = "("
         structure[j - 1] = ")"
@@ -77,8 +106,10 @@ def dot_bracket(sequence, pairs):
 
 
 def main():
+    # Read the RNA sequence from the user
     sequence = input("Enter RNA sequence: ").strip().upper()
 
+    # Validate that the sequence contains only RNA nucleotides
     if not sequence or any(base not in "ACGU" for base in sequence):
         print("Invalid RNA sequence")
         return
@@ -90,14 +121,14 @@ def main():
     pairs = sorted(traceback(sequence, dp, 0, len(sequence) - 1))
 
     # Print the maximum number of base pairs
-    print("\nMaximum number of base pairs:", len(pairs))
+    print("\nMaximum number of base pairs:", dp[0, len(sequence) - 1])
 
-    # Print all base pairs in the selected structure
+    # Print the positions of all base pairs
     print("\nBase pairs:")
-    for first, second in pairs:
-        print(f"({first}, {second})")
+    for i, j in pairs:
+        print(f"({i}, {j})")
 
-    # Print dot-bracket representation
+    # Print the dot-bracket representation
     print("\nDot-bracket representation:")
     print(sequence)
     print(dot_bracket(sequence, pairs))
