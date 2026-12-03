@@ -3,14 +3,13 @@ import numpy as np
 
 
 def can_pair(base1, base2):
-    # Allow only canonical Watson-Crick base pairs
+    # allow only Watson-Crick base pairs
     valid_pairs = {"AU", "UA", "GC", "CG"}
     return base1 + base2 in valid_pairs
 
 
 def get_score(dp, start, end):
-    # Empty subsequences and single nucleotides
-    # cannot contain base pairs
+    # empty subsequences and single nucleotides cannot contain base pairs
     if start >= end:
         return 0
 
@@ -20,29 +19,32 @@ def get_score(dp, start, end):
 def build_matrix(sequence):
     n = len(sequence)
 
-    # dp[i, j] stores the maximum number of
-    # non-crossing base pairs between indices i and j
+    # dp[i, j] matrix stores the maximum number of non crossing base pairs between indices i and j
     dp = np.zeros((n, n), dtype=int)
 
-    # Fill the matrix from shorter to longer subsequences
+    # fill the matrix, going from shorter to longer subsequences
     for size in range(2, n + 1):
         for i in range(n - size + 1):
             j = i + size - 1
             best_score = 0
 
-            # Case 1: Pair the first and last nucleotides,
-            # if they can form a valid base pair
+            # Case 1: i and j are paired
             # S(i+1, j-1) + 1
+
+            # check if they can form a valid base pair
             if can_pair(sequence[i], sequence[j]):
+                # calculate the score of subsequence
                 best_score = get_score(dp, i + 1, j - 1) + 1
 
             # Case 2: Split the subsequence into two parts
             # S(i, k) + S(k+1, j)
+
             # Check all possible values of k
             for k in range(i, j):
                 left = get_score(dp, i, k)
                 right = get_score(dp, k + 1, j)
 
+                # Calculate the score of the split subsequence
                 score = left + right
                 best_score = max(best_score, score)
 
@@ -51,23 +53,21 @@ def build_matrix(sequence):
 
     return dp
 
-
+# traceback function to reconstruct the optimal secondary structure
 def traceback(sequence, dp, i, j):
-    # Base case: Empty subsequence or a single nucleotide
+    # Base case: Empty subsequence or a one nucleotide
     if i >= j:
         return []
 
-    # If the optimal score is zero, there are no pairs
+    # If optimal score is zero, there are no pairs
     if dp[i, j] == 0:
         return []
 
-    # Case 1: Check whether pairing the endpoints
-    # produces the optimal score stored in the matrix
+    # Case 1: Check if pairing i and j produces the optimal score stored in the matrix
     if can_pair(sequence[i], sequence[j]):
         if dp[i, j] == get_score(dp, i + 1, j - 1) + 1:
 
-            # Record the pair using 1-based positions
-            # and continue tracing the inner subsequence
+            # Reconstruct the pairs in the subsequence
             return (
                 [(i + 1, j + 1)]
                 + traceback(sequence, dp, i + 1, j - 1)
@@ -86,18 +86,16 @@ def traceback(sequence, dp, i, j):
                 + traceback(sequence, dp, k + 1, j)
             )
 
-    # This should never happen if the matrix is correct
     raise RuntimeError(
         "Traceback could not reconstruct the optimal score"
     )
 
-
+# Convert the list of base pairs into a dot-bracket notation
 def dot_bracket(sequence, pairs):
     # Initially mark all nucleotides as unpaired
     structure = ["."] * len(sequence)
 
-    # Mark paired nucleotides using opening
-    # and closing parentheses
+    # Mark paired nucleotides using opening and closing parentheses
     for i, j in pairs:
         structure[i - 1] = "("
         structure[j - 1] = ")"
